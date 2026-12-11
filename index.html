@@ -1,0 +1,1669 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>OCS × AI 题库配置生成器</title>
+<meta name="description" content="输入 DeepSeek / 通义千问 / Kimi 或自定义 OpenAI 兼容接口 API Key，自动生成 OCS 网课助手可用的 AnswererWrapper 题库配置。" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%234d6bfe'/%3E%3Ctext x='32' y='43' font-family='-apple-system,Arial' font-size='26' font-weight='700' fill='white' text-anchor='middle'%3EAI%3C/text%3E%3C/svg%3E" />
+<style>
+  :root {
+    --bg: #f5f6fb;
+    --card: #ffffff;
+    --ink: #0e1526;
+    --muted: #6b7590;
+    --line: #e6e9f2;
+    --brand: #4d6bfe;
+    --brand-2: #7c5cff;
+    --ok: #0f9d6e;
+    --warn: #b45309;
+    --err: #dc2626;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+  body::before {
+    content: "";
+    position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(900px 520px at 6% -12%, rgba(77, 107, 254, .18), transparent 62%),
+      radial-gradient(760px 480px at 102% -4%, rgba(124, 92, 255, .15), transparent 58%),
+      radial-gradient(720px 420px at 50% 112%, rgba(77, 107, 254, .09), transparent 62%);
+  }
+  a { color: var(--brand); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  /* ---------- header ---------- */
+  .top {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 34px 24px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .mark {
+    width: 48px; height: 48px; flex: none;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #4d6bfe 0%, #7c5cff 100%);
+    color: #fff;
+    display: grid; place-items: center;
+    font-weight: 800; font-size: 17px; letter-spacing: .5px;
+    box-shadow: 0 10px 22px rgba(77, 107, 254, .32);
+  }
+  .brand h1 { font-size: 20px; margin: 0 0 3px; letter-spacing: .2px; }
+  .brand p { margin: 0; font-size: 13px; color: var(--muted); }
+  .doc-link {
+    flex: none;
+    font-size: 13px; font-weight: 600;
+    color: var(--ink);
+    background: rgba(255, 255, 255, .72);
+    border: 1px solid var(--line);
+    padding: 9px 14px;
+    border-radius: 10px;
+    backdrop-filter: blur(8px);
+  }
+  .doc-link:hover { text-decoration: none; border-color: #c9d2f5; }
+
+  /* ---------- layout ---------- */
+  .wrap {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 0 24px 26px;
+    display: grid;
+    grid-template-columns: 452px minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  .col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+  .tip-card {
+    background: linear-gradient(160deg, #f7f9ff, #ffffff);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 16px 18px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, .04);
+  }
+  .tip-card h3 {
+    font-size: 12.5px; margin: 0 0 8px; color: var(--brand);
+    letter-spacing: .3px; font-weight: 700;
+  }
+  .tip-card ul { margin: 0; padding-left: 16px; }
+  .tip-card li { font-size: 12.5px; color: var(--muted); line-height: 1.75; margin: 4px 0; }
+  .tip-card b { color: #334155; font-weight: 600; }
+  .card {
+    background: rgba(255, 255, 255, .88);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 22px;
+    box-shadow: 0 12px 34px rgba(15, 23, 42, .06);
+    backdrop-filter: blur(10px);
+  }
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; margin-bottom: 18px;
+  }
+  .card-head h2 { font-size: 16px; margin: 0; letter-spacing: .2px; }
+  .pill {
+    font-family: var(--mono);
+    font-size: 11px; font-weight: 600;
+    color: var(--brand);
+    background: #eef2ff;
+    border: 1px solid #dfe5ff;
+    padding: 3px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ---------- form ---------- */
+  .field { margin-bottom: 16px; }
+  .field label {
+    display: block;
+    font-size: 13px; font-weight: 600;
+    margin-bottom: 7px; color: #1f2937;
+  }
+  .req { color: var(--brand); }
+  .input, select, .key-wrap input {
+    width: 100%;
+    height: 44px;
+    border-radius: 11px;
+    border: 1px solid var(--line);
+    background: #fbfcff;
+    padding: 0 13px;
+    font-size: 14px;
+    color: var(--ink);
+    outline: none;
+    transition: border-color .16s, box-shadow .16s, background .16s;
+    font-family: inherit;
+  }
+  .input:focus, select:focus, .key-wrap input:focus {
+    border-color: var(--brand);
+    background: #fff;
+    box-shadow: 0 0 0 3px rgba(77, 107, 254, .14);
+  }
+  .input.invalid {
+    border-color: var(--err);
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, .12);
+  }
+  select {
+    -webkit-appearance: none;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%236b7590' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    padding-right: 36px;
+  }
+  .key-wrap { position: relative; }
+  .key-wrap input {
+    padding-right: 62px;
+    font-family: var(--mono);
+    font-size: 13.5px;
+    letter-spacing: .2px;
+  }
+  .eye {
+    position: absolute; right: 6px; top: 6px;
+    height: 32px; padding: 0 11px;
+    border: 0; border-radius: 8px;
+    background: #eef2ff;
+    color: var(--brand);
+    font-size: 12px; font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .eye:hover { background: #e3e9ff; }
+  .field label.check {
+    display: flex; align-items: center; gap: 9px;
+    font-size: 13.5px; color: var(--ink); font-weight: 500;
+    cursor: pointer; user-select: none;
+    margin-bottom: 0;
+  }
+  .field label.check input {
+    width: 16px; height: 16px; margin: 0;
+    accent-color: #4d6bfe; cursor: pointer; flex: none;
+  }
+  .hint {
+    margin: 7px 2px 0;
+    font-size: 12px; line-height: 1.65;
+    color: var(--muted);
+  }
+  .hint code {
+    font-family: var(--mono); font-size: 11px;
+    background: #eef2ff; color: #3b4fd8;
+    padding: 1px 5px; border-radius: 4px;
+  }
+  .hint.warn { color: var(--warn); }
+  .hint.ok { color: var(--ok); }
+  .hint.err { color: var(--err); }
+
+  details.adv {
+    border-top: 1px dashed var(--line);
+    padding-top: 15px;
+    margin-top: 6px;
+  }
+  summary {
+    cursor: pointer;
+    font-size: 13px; font-weight: 600;
+    color: var(--muted);
+    list-style: none;
+    display: flex; align-items: center; justify-content: space-between;
+    user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "展开"; font-size: 12px; color: var(--brand); font-weight: 600; }
+  details[open] summary::after { content: "收起"; }
+  details.adv[open] summary { margin-bottom: 15px; }
+
+  .seg { display: flex; gap: 8px; }
+  .field label.seg-item {
+    flex: 1;
+    position: relative;
+    display: flex; align-items: center; justify-content: center;
+    height: 40px;
+    margin-bottom: 0;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #fbfcff;
+    font-size: 13px; font-weight: 600;
+    color: var(--muted);
+    cursor: pointer;
+    transition: .16s;
+  }
+  .seg-item input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg-item:has(input:checked) {
+    border-color: var(--brand);
+    background: #eef2ff;
+    color: var(--brand);
+    box-shadow: 0 0 0 3px rgba(77, 107, 254, .1);
+  }
+  .row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; gap: 10px; }
+  .row label { margin: 0; }
+  .row output {
+    font-family: var(--mono);
+    font-size: 12px; color: var(--brand);
+    background: #eef2ff;
+    padding: 2px 8px; border-radius: 6px;
+  }
+  input[type="range"] {
+    width: 100%; height: 6px;
+    appearance: none;
+    background: linear-gradient(90deg, #4d6bfe, #a5b4fc);
+    border-radius: 999px;
+    outline: none;
+  }
+  input[type="range"]:disabled { opacity: .45; cursor: not-allowed; }
+  input[type="range"]::-webkit-slider-thumb {
+    appearance: none;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    border: 3px solid var(--brand);
+    box-shadow: 0 2px 6px rgba(77, 107, 254, .35);
+    cursor: pointer;
+  }
+
+  /* ---------- test suite ---------- */
+  .test-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .case-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    flex: 1;
+  }
+  .case-tab {
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: #fbfcff;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    transition: .15s;
+  }
+  .case-tab:hover { border-color: #c7cff0; color: var(--ink); }
+  .case-tab.active {
+    border-color: var(--brand);
+    background: #eef2ff;
+    color: var(--brand);
+  }
+  .case-tab:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+  }
+
+  .test-box {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    border: 1px solid var(--line);
+    background: #fafbff;
+    border-radius: 14px;
+    padding: 14px 15px;
+    min-height: 76px;
+    margin-bottom: 16px;
+  }
+  .test-box.ok { background: #f0fdf7; border-color: #bbf7d0; }
+  .test-box.warn { background: #fffbeb; border-color: #fde68a; }
+  .test-box.err { background: #fef5f5; border-color: #fecaca; }
+  .test-box.loading { background: #f5f7ff; border-color: #dbe3ff; }
+  .test-icon {
+    width: 28px; height: 28px; flex: none;
+    border-radius: 50%;
+    display: grid; place-items: center;
+    font-size: 14px; font-weight: 800;
+    background: #e8ecff; color: var(--brand);
+  }
+  .test-box.ok .test-icon { background: #dcfce7; color: #15803d; }
+  .test-box.warn .test-icon { background: #fef3c7; color: #b45309; }
+  .test-box.err .test-icon { background: #fee2e2; color: #b91c1c; }
+  .test-body { flex: 1; min-width: 0; }
+  .test-title { font-size: 14px; font-weight: 700; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .test-desc { font-size: 12.5px; color: var(--muted); margin-top: 5px; line-height: 1.65; word-break: break-word; }
+  .answer-chip {
+    display: inline-flex; align-items: center;
+    background: #dcfce7; color: #166534;
+    border-radius: 8px; padding: 2px 10px;
+    font-family: var(--mono); font-weight: 700; font-size: 13px;
+  }
+  .test-box.warn .answer-chip { background: #fef3c7; color: #92400e; }
+  .vision-thumb {
+    margin-top: 8px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    max-width: 260px;
+    display: block;
+    background: #fff;
+  }
+  .spin {
+    width: 20px; height: 20px; flex: none; margin: 4px;
+    border: 2px solid #c7d2fe;
+    border-top-color: var(--brand);
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .test-box details { margin-top: 9px; }
+  .test-box summary { font-size: 12px; color: var(--muted); font-weight: 500; }
+  .test-box summary::after { content: ""; }
+  .test-box pre {
+    margin: 8px 0 0;
+    max-height: 200px; overflow: auto;
+    background: #0b1220; color: #cbd5e1;
+    border-radius: 8px; padding: 10px;
+    font-family: var(--mono); font-size: 11.5px; line-height: 1.6;
+    white-space: pre-wrap; word-break: break-word;
+  }
+
+  /* ---------- preview ---------- */
+  .preview-head {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 12.5px; color: var(--muted);
+    margin: 0 2px 8px;
+  }
+  .preview-head .meta { font-family: var(--mono); font-size: 11.5px; }
+  .code {
+    margin: 0;
+    background: #0b1220;
+    border: 1px solid #1e293b;
+    border-radius: 13px;
+    padding: 16px;
+    color: #cbd5e1;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.68;
+    max-height: 430px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .code .k { color: #93c5fd; }
+  .code .s { color: #86efac; }
+
+  .actions {
+    display: flex; flex-wrap: wrap; gap: 10px;
+    margin-top: 16px;
+  }
+  .btn {
+    height: 42px; padding: 0 18px;
+    border-radius: 11px;
+    border: 1px solid transparent;
+    font-size: 14px; font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    transition: .18s;
+    white-space: nowrap;
+  }
+  .btn.primary {
+    background: linear-gradient(135deg, #4d6bfe, #6f5bff);
+    color: #fff;
+    box-shadow: 0 6px 16px rgba(77, 107, 254, .3);
+  }
+  .btn.primary:hover { transform: translateY(-1px); box-shadow: 0 10px 24px rgba(77, 107, 254, .36); }
+  .btn.ghost { background: #fff; border-color: var(--line); color: var(--ink); }
+  .btn.ghost:hover { border-color: #c7cff0; background: #fafbff; }
+  .btn:disabled { opacity: .55; cursor: not-allowed; transform: none; box-shadow: none; }
+  .grow { flex: 1; }
+
+  .warn-note {
+    margin: 14px 2px 0;
+    font-size: 12px; line-height: 1.7;
+    color: #92400e;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    border-radius: 10px;
+    padding: 9px 12px;
+  }
+
+  /* ---------- steps ---------- */
+  .steps {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 0 24px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+  .step {
+    background: rgba(255, 255, 255, .72);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 18px 18px 16px;
+    backdrop-filter: blur(8px);
+  }
+  .step .num {
+    width: 26px; height: 26px;
+    border-radius: 8px;
+    display: grid; place-items: center;
+    background: #eef2ff; color: var(--brand);
+    font-size: 12.5px; font-weight: 800;
+    margin-bottom: 10px;
+    font-family: var(--mono);
+  }
+  .step h3 { margin: 0 0 6px; font-size: 13.5px; }
+  .step p { margin: 0; font-size: 12.5px; line-height: 1.75; color: var(--muted); }
+  .step code {
+    font-family: var(--mono); font-size: 11.5px;
+    background: #eef2ff; color: #3b4fd8;
+    padding: 1px 6px; border-radius: 5px;
+  }
+
+  footer {
+    max-width: 1180px;
+    margin: 26px auto 0;
+    padding: 0 24px 40px;
+    font-size: 12px;
+    color: #8b93a8;
+    line-height: 1.8;
+    text-align: center;
+  }
+
+  #toast {
+    position: fixed; left: 50%; bottom: 34px;
+    transform: translate(-50%, 16px);
+    background: #0f172a; color: #fff;
+    padding: 11px 18px;
+    border-radius: 11px;
+    font-size: 13.5px;
+    opacity: 0; pointer-events: none;
+    transition: .25s;
+    z-index: 99;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, .25);
+    max-width: 90vw;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 960px) {
+    .wrap { grid-template-columns: 1fr; }
+    .steps { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 560px) {
+    .top { padding: 24px 18px 16px; flex-wrap: wrap; }
+    .wrap { padding: 0 18px 22px; }
+    .steps { padding: 0 18px; }
+    .card { padding: 18px; border-radius: 16px; }
+    .doc-link { display: none; }
+    .brand h1 { font-size: 18px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <div class="mark">AI</div>
+    <div>
+      <h1>OCS × AI 题库配置</h1>
+      <p>DeepSeek / 千问 / Kimi / OpenAI 兼容接口，输入 Key 一键生成 OCS 题库配置</p>
+    </div>
+  </div>
+  <a class="doc-link" href="https://docs.ocsjs.com/docs/other/api#AnswererWrapper" target="_blank" rel="noreferrer">OCS 开发文档 ↗</a>
+</header>
+
+<main class="wrap">
+  <div class="col">
+  <!-- ============ 左：配置 ============ -->
+  <section class="card">
+    <div class="card-head">
+      <h2>1. 填写参数</h2>
+      <span class="pill">LOCAL ONLY</span>
+    </div>
+
+    <div class="field">
+      <label for="provider">服务商</label>
+      <select id="provider"></select>
+      <p class="hint" id="providerHint">选服务商后，接口地址、模型和推荐参数会自动切换。</p>
+    </div>
+
+    <div class="field">
+      <label for="apiKey"><span id="keyLabel">API Key</span> <span class="req">*</span></label>
+      <div class="key-wrap">
+        <input id="apiKey" type="password" placeholder="sk-xxxxxxxxxxxxxxxxxxxxxxxx" autocomplete="off" spellcheck="false" />
+        <button class="eye" id="toggleKey" type="button">显示</button>
+      </div>
+      <p class="hint" id="keyHint"></p>
+    </div>
+
+    <div class="field">
+      <label for="model">模型</label>
+      <input class="input" id="model" list="modelList" spellcheck="false" autocomplete="off" placeholder="模型 ID，例如 deepseek-flash" />
+      <datalist id="modelList"></datalist>
+      <p class="hint" id="modelHint"></p>
+    </div>
+
+    <div class="field">
+      <label class="check" for="vision">
+        <input type="checkbox" id="vision" />
+        <span>该模型支持图片 / 公式题（视觉）</span>
+      </label>
+      <p class="hint" id="visionHint">开启后会将 <code>env.images</code> 附在题干后面，适合视觉多模态模型；纯文本模型请取消勾选。</p>
+    </div>
+
+    <div class="field">
+      <label for="name">题库名称</label>
+      <input class="input" id="name" type="text" value="DeepSeek AI" maxlength="30" />
+    </div>
+
+    <details class="adv">
+      <summary>高级设置</summary>
+
+      <div class="field">
+        <label for="url">接口地址</label>
+        <input class="input" id="url" type="text" value="https://api.deepseek.com/chat/completions" spellcheck="false" />
+        <p class="hint">切换服务商时会自动填官方地址；使用中转/代理请改成对应的 <code>/chat/completions</code> 完整地址。</p>
+      </div>
+
+      <div class="field">
+        <label>请求方式（OCS 的 type 字段）</label>
+        <div class="seg" role="radiogroup" aria-label="请求方式">
+          <label class="seg-item"><input type="radio" name="reqType" value="fetch" checked /><span>fetch（默认）</span></label>
+          <label class="seg-item"><input type="radio" name="reqType" value="GM_xmlhttpRequest" /><span>GM 跨域</span></label>
+        </div>
+        <p class="hint" id="typeHint"></p>
+      </div>
+
+      <div class="field">
+        <label for="extra">附加参数（JSON 对象，可留空）</label>
+        <input class="input" id="extra" type="text" placeholder='{"thinking":{"type":"disabled"}}' spellcheck="false" />
+        <p class="hint" id="extraHint"></p>
+      </div>
+
+      <div class="field">
+        <label for="maxTokens">最大输出 token（max_tokens）</label>
+        <select id="maxTokens">
+          <option value="1024">1024（关闭思考时推荐）</option>
+          <option value="2048">2048（含思考/推理模型推荐）</option>
+          <option value="4096">4096（长思考或复杂解析）</option>
+        </select>
+        <p class="hint">推理模型若未关闭思考且 <code>max_tokens</code> 过小，容易把额度消耗在思考过程导致正文为空。</p>
+      </div>
+
+      <div class="field" style="margin-bottom: 0;">
+        <div class="row">
+          <label class="check" for="sendTemp">
+            <input type="checkbox" id="sendTemp" checked />
+            <span>发送 temperature</span>
+          </label>
+          <output id="tempVal">0</output>
+        </div>
+        <input id="temp" type="range" min="0" max="1.5" step="0.1" value="0" />
+        <p class="hint" id="tempHint">越低答案越稳定，答题建议 0；部分模型（如 Kimi K3 系列）固定 temperature=1.0，传 0 会报错，已自动取消发送。</p>
+      </div>
+    </details>
+  </section>
+
+  <aside class="tip-card">
+    <h3>小贴士</h3>
+    <ul>
+      <li>每答一题就真实调用一次 API，按 token 计费；建议在服务商控制台给 Key 设置<b>用量上限</b>。</li>
+      <li>OCS 题库请求超时一般为 60 秒；已为 DeepSeek / 千问默认关闭长思考，为 Kimi K3 默认设为 <code>low</code> 推理力度。</li>
+      <li>若 AI 判定「无法确定」，配置会返回 <code>undefined</code>，让 OCS 自动继续查询后续备用题库。</li>
+    </ul>
+  </aside>
+  </div>
+
+  <!-- ============ 右：测试 + 生成 ============ -->
+  <section class="card">
+    <div class="card-head">
+      <h2>2. 测试并生成</h2>
+      <span class="pill" id="modelPill">deepseek-flash</span>
+    </div>
+
+    <div class="test-toolbar">
+      <div class="case-tabs" id="caseTabs" role="tablist" aria-label="测试题型">
+        <button class="case-tab active" type="button" data-case="single">单选题</button>
+        <button class="case-tab" type="button" data-case="multiple">多选题</button>
+        <button class="case-tab" type="button" data-case="judgement">判断题</button>
+        <button class="case-tab" type="button" data-case="completion">填空题</button>
+        <button class="case-tab" type="button" data-case="vision">图片题</button>
+      </div>
+    </div>
+
+    <div class="test-box" id="testBox">
+      <div class="test-icon">?</div>
+      <div class="test-body">
+        <div class="test-title">还没测试</div>
+        <div class="test-desc">填好 Key 后选一个题型点“测试连接”，会真实调用接口并校验解析结果是否符合预期。</div>
+      </div>
+    </div>
+
+    <div class="preview-head">
+      <span>生成的题库配置（JSON 数组，直接粘贴到 OCS）</span>
+      <span class="meta" id="sizeInfo">—</span>
+    </div>
+    <pre class="code" id="preview" aria-live="polite"></pre>
+
+    <div class="actions">
+      <button class="btn ghost" id="testBtn" type="button">测试连接</button>
+      <button class="btn primary grow" id="copyBtn" type="button">复制配置</button>
+      <button class="btn ghost" id="dlBtn" type="button">下载 .json</button>
+    </div>
+
+    <p class="warn-note">
+      ⚠️ 生成的配置里含有你的 API Key：不要截图发群、不要传到网盘。本地浏览器不会持久化保存 Key，刷新页面即清空；怀疑泄露请立即去服务商控制台删除该 Key。
+    </p>
+  </section>
+</main>
+
+<section class="steps">
+  <div class="step">
+    <div class="num">01</div>
+    <h3>拿一个 API Key</h3>
+    <p>在左边选好服务商，去控制台创建 API Key（大多以 <code>sk-</code> 开头）并确保账户有余额。</p>
+  </div>
+  <div class="step">
+    <div class="num">02</div>
+    <h3>实测题型 → 复制配置</h3>
+    <p>填好 Key 后切换单选/多选/判断/填空/图片题点“测试连接”，确认答案解析准确后再点击“复制配置”。</p>
+  </div>
+  <div class="step">
+    <div class="num">03</div>
+    <h3>导入 OCS 使用</h3>
+    <p>打开 OCS 网课助手 → 设置 / 题库配置 → 粘贴整段 JSON → 保存。自动答题时勾选 “<span id="stepName">DeepSeek AI</span>” 即可。</p>
+  </div>
+</section>
+
+<footer>
+  本页面完全在本地浏览器运行，API Key 只会直接发送给上方“接口地址”所指向的服务。<br />
+  请遵守所在学校/平台的考试与作业规定，本工具仅用于学习辅助。
+</footer>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<!-- ================= 提示词模板（支持视觉，写入配置的 data.messages.handler） ================= -->
+<script type="text/plain" id="tpl-messages">
+return (env) => {
+  var type = env.type || '';
+  var typeName = type === 'single' ? '单选题' : type === 'multiple' ? '多选题' : type === 'judgement' ? '判断题' : type === 'completion' ? '填空题' : '未知题型';
+  var title = (env.suggestion_title || env.title || '').trim();
+  var options = (env.suggestion_options || env.options || '').trim();
+  var rawImages = Array.isArray(env.images) ? env.images : [];
+  var images = [];
+  for (var j = 0; j < rawImages.length; j++) {
+    if (typeof rawImages[j] === 'string' && rawImages[j].trim()) images.push(rawImages[j].trim());
+  }
+  var system = [
+    '你是一名严谨的网课答题助手，只输出最终答案，绝不解释、分析或寒暄。',
+    '',
+    '输出规则：',
+    '1. 单选题：只输出一个选项字母，例如 A',
+    '2. 多选题：输出全部正确选项字母，必须用 # 连接（不要连写），例如 A#C',
+    '3. 判断题：只输出「正确」或「错误」',
+    '4. 填空题：只输出应填入的答案原文；有多个空时用 # 连接',
+    '5. 无法确定时：只输出「无法确定」',
+    '',
+    '题干或选项里的 [图片1]、[图片2]… 指随题附上的第 N 张图片，图片可能是公式、图表、电路图、化学式或题干截图，请直接看图理解，不要猜测。',
+    '如果某个选项本身是图片里的公式或图形，仍然按它对应的字母选项作答。',
+    '',
+    '答案必须严格符合上述格式，不要加引号、不要加“答案：”前缀。'
+  ].join('\n');
+  var user = '题型：' + typeName + '\n题目：' + title + (options ? '\n选项：\n' + options : '');
+  var content = user;
+  if (images.length) {
+    content = [{ type: 'text', text: user }];
+    for (var i = 0; i < images.length; i++) {
+      content.push({ type: 'image_url', image_url: { url: images[i] } });
+    }
+  }
+  return [
+    { role: 'system', content: system },
+    { role: 'user', content: content }
+  ];
+};
+</script>
+
+<!-- ================= 提示词模板（纯文本，写入配置的 data.messages.handler） ================= -->
+<script type="text/plain" id="tpl-messages-text">
+return (env) => {
+  var type = env.type || '';
+  var typeName = type === 'single' ? '单选题' : type === 'multiple' ? '多选题' : type === 'judgement' ? '判断题' : type === 'completion' ? '填空题' : '未知题型';
+  var title = (env.title || '').trim();
+  var options = (env.options || '').trim();
+  var system = [
+    '你是一名严谨的网课答题助手，只输出最终答案，绝不解释、分析或寒暄。',
+    '',
+    '输出规则：',
+    '1. 单选题：只输出一个选项字母，例如 A',
+    '2. 多选题：输出全部正确选项字母，必须用 # 连接（不要连写），例如 A#C',
+    '3. 判断题：只输出「正确」或「错误」',
+    '4. 填空题：只输出应填入的答案原文；有多个空时用 # 连接',
+    '5. 无法确定时：只输出「无法确定」',
+    '',
+    '答案必须严格符合上述格式，不要加引号、不要加“答案：”前缀。'
+  ].join('\n');
+  var user = '题型：' + typeName + '\n题目：' + title + (options ? '\n选项：\n' + options : '');
+  return [
+    { role: 'system', content: system },
+    { role: 'user', content: user }
+  ];
+};
+</script>
+
+<!-- ================= 响应解析模板（写入配置的 handler） ================= -->
+<script type="text/plain" id="tpl-handler">
+return (res) => {
+  try {
+    if (!res) return ['AI 题库无响应', undefined];
+    if (res.error) return ['AI 题库调用失败：' + (res.error.message || JSON.stringify(res.error)), undefined];
+
+    var msg = res.choices && res.choices[0] && res.choices[0].message;
+    var text = msg && msg.content != null ? String(msg.content) : '';
+    text = text.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<think>[\s\S]*$/gi, '');
+    text = text.replace(/```[a-zA-Z0-9_-]*\s*/g, '').replace(/```/g, '').trim();
+    if (!text) return ['AI 题库返回内容为空', undefined];
+
+    text = text.replace(/\*\*/g, '').replace(/__/g, '').trim();
+
+    var ansMatch = text.match(/(?:^|\n)\s*(?:最终)?答案\s*(?:[:：]|是|为)\s*([\s\S]+)$/);
+    if (ansMatch) {
+      text = ansMatch[1].trim();
+    }
+
+    text = text.replace(/^["'“”‘’「」『』【】]+|["'“”‘’「」『』【】]+$/g, '').trim();
+    text = text.replace(/[Ａ-Ｚａ-ｚ]/g, function (ch) {
+      return String.fromCharCode(ch.charCodeAt(0) - 0xfee0);
+    });
+
+    if (/^(?:无法确定|不确定|无法判断|未知|无答案|无法作答)[。．.!！]*$/.test(text)) {
+      return undefined;
+    }
+
+    var lines = text.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+    if (lines.length > 1) {
+      var lineLetters = [];
+      var allOptionLines = true;
+      for (var li = 0; li < lines.length; li++) {
+        var lm = lines[li].match(/^([A-Ga-g])\s*[.。．、,，:：)）]\s*/);
+        if (!lm) { allOptionLines = false; break; }
+        var ch = lm[1].toUpperCase();
+        if (lineLetters.indexOf(ch) === -1) lineLetters.push(ch);
+      }
+      if (allOptionLines && lineLetters.length) {
+        return [undefined, lineLetters.join('#')];
+      }
+    }
+
+    if (/^[A-G]$/.test(text)) {
+      return [undefined, text];
+    }
+
+    if (/[#,\s，、;；|/／]/.test(text)) {
+      var parts = text.split(/[#,\s，、;；|/／]+/).filter(Boolean);
+      if (parts.length >= 1 && parts.length <= 7) {
+        var uniq = [];
+        var validLetters = true;
+        for (var pi = 0; pi < parts.length; pi++) {
+          var tok = parts[pi].replace(/[.。．)）]+$/g, '');
+          if (!/^[A-Ga-g]$/.test(tok)) { validLetters = false; break; }
+          var up = tok.toUpperCase();
+          if (uniq.indexOf(up) === -1) uniq.push(up);
+        }
+        if (validLetters && uniq.length) {
+          return [undefined, uniq.join('#')];
+        }
+      }
+    }
+
+    var singlePrefix = text.match(/^([A-G])\s*[.。．、,，:：)）]\s*(.*)$/);
+    if (singlePrefix && !/^[a-z]{2,}/.test(singlePrefix[2] || '')) {
+      return [undefined, singlePrefix[1]];
+    }
+
+    return [undefined, text.replace(/\s+/g, ' ').slice(0, 300)];
+  } catch (e) {
+    return ['AI 题库解析失败：' + ((e && e.message) || e), undefined];
+  }
+};
+</script>
+
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var KEY_PLACEHOLDER = 'sk-请替换为你的APIKey';
+  var MESSAGES_SRC = $('tpl-messages').textContent.trim();
+  var MESSAGES_TEXT_SRC = $('tpl-messages-text').textContent.trim();
+  var HANDLER_SRC = $('tpl-handler').textContent.trim();
+  var STORAGE_KEY = 'ocs-ai-config-v2';
+  var LEGACY_STORAGE_KEY = 'ocs-deepseek-settings-v1';
+
+  var TEST_CASES = {
+    single: {
+      label: '单选题',
+      type: 'single',
+      title: '以下哪个城市是中国的首都？',
+      options: 'A. 上海\nB. 北京\nC. 广州\nD. 深圳',
+      expected: 'B'
+    },
+    multiple: {
+      label: '多选题',
+      type: 'multiple',
+      title: '以下哪些城市属于中国的直辖市？',
+      options: 'A. 北京\nB. 杭州\nC. 上海\nD. 深圳',
+      expected: 'A#C'
+    },
+    judgement: {
+      label: '判断题',
+      type: 'judgement',
+      title: '在真空中，光速约为每秒 3×10^8 米，比光在水中的传播速度更快。',
+      options: '',
+      expected: '正确'
+    },
+    completion: {
+      label: '填空题',
+      type: 'completion',
+      title: '在工程与计算机领域，常用缩写 ____ 表示“计算机辅助设计”（仅填写3个英文大写字母）。',
+      options: '',
+      expected: 'CAD'
+    },
+    vision: {
+      label: '图片题',
+      type: 'single',
+      title: '计算图片中的算式结果，并选择正确选项：[图片1]',
+      options: 'A. 10\nB. 14\nC. 20\nD. 24',
+      expected: 'B',
+      vision: true
+    }
+  };
+
+  var FALLBACK_VISION_IMAGE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==';
+
+  var el = {
+    provider: $('provider'),
+    providerHint: $('providerHint'),
+    key: $('apiKey'),
+    keyLabel: $('keyLabel'),
+    toggle: $('toggleKey'),
+    name: $('name'),
+    model: $('model'),
+    modelList: $('modelList'),
+    modelHint: $('modelHint'),
+    vision: $('vision'),
+    visionHint: $('visionHint'),
+    extra: $('extra'),
+    extraHint: $('extraHint'),
+    url: $('url'),
+    typeHint: $('typeHint'),
+    maxTokens: $('maxTokens'),
+    sendTemp: $('sendTemp'),
+    temp: $('temp'),
+    tempVal: $('tempVal'),
+    tempHint: $('tempHint'),
+    preview: $('preview'),
+    sizeInfo: $('sizeInfo'),
+    modelPill: $('modelPill'),
+    stepName: $('stepName'),
+    caseTabs: $('caseTabs'),
+    testBox: $('testBox'),
+    testBtn: $('testBtn'),
+    copyBtn: $('copyBtn'),
+    dlBtn: $('dlBtn'),
+    keyHint: $('keyHint'),
+    toast: $('toast')
+  };
+
+  var PROVIDERS = {
+    deepseek: {
+      label: 'DeepSeek（深度求索）',
+      homepage: 'https://platform.deepseek.com',
+      keyUrl: 'https://platform.deepseek.com/api_keys',
+      keySite: 'platform.deepseek.com',
+      url: 'https://api.deepseek.com/chat/completions',
+      defaultName: 'DeepSeek AI',
+      defaultModel: 'deepseek-flash',
+      models: [
+        { id: 'deepseek-flash', label: 'V4.1 · 支持图片/公式 · 推荐', vision: true },
+        { id: 'deepseek-v4-pro', label: 'V4 Pro · 纯文本', vision: false },
+        { id: 'deepseek-chat', label: 'DeepSeek Chat · 纯文本', vision: false }
+      ],
+      defaultExtra: '{"thinking":{"type":"disabled"}}',
+      defaultMaxTokens: '1024',
+      defaultSendTemp: true
+    },
+    qwen: {
+      label: '通义千问（阿里云百炼）',
+      homepage: 'https://bailian.console.aliyun.com',
+      keyUrl: 'https://bailian.console.aliyun.com/?tab=model#/api-key',
+      keySite: '阿里云百炼 → API-KEY',
+      url: 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
+      defaultName: '千问 AI',
+      defaultModel: 'qwen3.8-max',
+      models: [
+        { id: 'qwen3.8-max', label: '复杂推理 · 支持图片 · 推荐', vision: true },
+        { id: 'qwen4-max', label: '旗舰 · 支持图片', vision: true },
+        { id: 'qwen3.7-plus', label: '均衡 · 支持图片', vision: true },
+        { id: 'qwen3.8-flash', label: '快 & 便宜 · 纯文本', vision: false }
+      ],
+      defaultExtra: '{"enable_thinking":false}',
+      defaultMaxTokens: '1024',
+      defaultSendTemp: true
+    },
+    kimi: {
+      label: 'Kimi（月之暗面）',
+      homepage: 'https://platform.kimi.com',
+      keyUrl: 'https://platform.kimi.com/console/api-keys',
+      keySite: 'platform.kimi.com',
+      url: 'https://api.moonshot.cn/v1/chat/completions',
+      defaultName: 'Kimi AI',
+      defaultModel: 'kimi-k3.1-pro',
+      models: [
+        { id: 'kimi-k3.1-pro', label: '旗舰 · 支持图片 · 推荐', vision: true, omitTemp: true },
+        { id: 'kimi-k3.1-pro-highspeed', label: '高速版 · 支持图片', vision: true, omitTemp: true },
+        { id: 'kimi-k3', label: '支持图片', vision: true, omitTemp: true },
+        { id: 'kimi-k2.6', label: '支持图片/视频', vision: true, omitTemp: false }
+      ],
+      defaultExtra: '{"reasoning_effort":"low"}',
+      defaultMaxTokens: '2048',
+      defaultSendTemp: false
+    },
+    custom: {
+      label: '自定义（OpenAI 兼容）',
+      homepage: '',
+      keyUrl: '',
+      keySite: '',
+      url: '',
+      defaultName: '自定义 AI',
+      defaultModel: '',
+      models: [],
+      defaultExtra: '',
+      defaultMaxTokens: '1024',
+      defaultSendTemp: true
+    }
+  };
+
+  var state = {
+    activeCase: 'single',
+    currentProvider: 'deepseek',
+    providerData: {}
+  };
+
+  function provider() {
+    return PROVIDERS[el.provider.value] || PROVIDERS.deepseek;
+  }
+
+  function presetModel(id) {
+    var list = provider().models;
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+
+  function isKimiFixedTemp(modelId) {
+    var m = presetModel(modelId);
+    if (m && typeof m.omitTemp === 'boolean') return m.omitTemp;
+    return /^kimi-k3/i.test(modelId || '');
+  }
+
+  function isVision() {
+    return !!el.vision.checked;
+  }
+
+  function messagesSrc() {
+    return isVision() ? MESSAGES_SRC : MESSAGES_TEXT_SRC;
+  }
+
+  function hostOf(u) {
+    try { return new URL(u).hostname; } catch (e) { return '接口域名'; }
+  }
+
+  function currentType() {
+    var r = document.querySelector('input[name="reqType"]:checked');
+    return r ? r.value : 'fetch';
+  }
+
+  function keyValue() {
+    return el.key.value.replace(/\s+/g, '');
+  }
+
+  function parseExtra() {
+    var raw = el.extra.value.trim();
+    if (!raw) return { ok: true, value: {} };
+    try {
+      var obj = JSON.parse(raw);
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+        return { ok: false, error: '附加参数必须是 JSON 对象，例如 {"enable_thinking":false}。' };
+      }
+      return { ok: true, value: obj };
+    } catch (e) {
+      return { ok: false, error: 'JSON 语法有误，请检查引号、逗号或括号。' };
+    }
+  }
+
+  function renderVisionImage() {
+    try {
+      var canvas = document.createElement('canvas');
+      canvas.width = 360;
+      canvas.height = 120;
+      var ctx = canvas.getContext('2d');
+      if (!ctx) return FALLBACK_VISION_IMAGE;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 28px -apple-system, BlinkMacSystemFont, "PingFang SC", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('2 + 3 × 4 = ?', canvas.width / 2, 60);
+      return canvas.toDataURL('image/png');
+    } catch (e) {
+      return FALLBACK_VISION_IMAGE;
+    }
+  }
+
+  function snapshotCurrentProvider() {
+    var pid = state.currentProvider || el.provider.value;
+    state.providerData[pid] = {
+      name: el.name.value,
+      model: el.model.value,
+      vision: el.vision.checked,
+      url: el.url.value,
+      extra: el.extra.value,
+      maxTokens: el.maxTokens.value,
+      sendTemp: el.sendTemp.checked,
+      temp: el.temp.value,
+      type: currentType()
+    };
+  }
+
+  function loadProviderIntoForm(pid) {
+    state.currentProvider = pid;
+    var p = PROVIDERS[pid] || PROVIDERS.deepseek;
+    var saved = state.providerData[pid];
+
+    el.modelList.innerHTML = p.models.map(function (m) {
+      return '<option value="' + m.id + '" label="' + m.label + '"></option>';
+    }).join('');
+
+    el.url.value = (saved && saved.url !== undefined) ? saved.url : p.url;
+    el.model.value = (saved && saved.model !== undefined) ? saved.model : p.defaultModel;
+    el.name.value = (saved && saved.name !== undefined) ? saved.name : p.defaultName;
+    el.extra.value = (saved && saved.extra !== undefined) ? saved.extra : p.defaultExtra;
+    el.maxTokens.value = (saved && saved.maxTokens) ? saved.maxTokens : p.defaultMaxTokens;
+    el.temp.value = (saved && saved.temp != null) ? saved.temp : '0';
+
+    if (saved && typeof saved.vision === 'boolean') {
+      el.vision.checked = saved.vision;
+    } else {
+      var m0 = presetModel(el.model.value);
+      el.vision.checked = m0 ? m0.vision : false;
+    }
+
+    if (saved && typeof saved.sendTemp === 'boolean') {
+      el.sendTemp.checked = saved.sendTemp;
+    } else {
+      el.sendTemp.checked = !isKimiFixedTemp(el.model.value) && p.defaultSendTemp;
+    }
+
+    var reqType = (saved && saved.type) ? saved.type : 'fetch';
+    var radio = document.querySelector('input[name="reqType"][value="' + reqType + '"]');
+    if (radio) radio.checked = true;
+  }
+
+  function updateCaseTabs() {
+    var tabs = el.caseTabs.querySelectorAll('.case-tab');
+    var visionOn = isVision();
+    tabs.forEach(function (btn) {
+      var cid = btn.getAttribute('data-case');
+      var isVisCase = cid === 'vision';
+      btn.disabled = isVisCase && !visionOn;
+      if (isVisCase && !visionOn && state.activeCase === 'vision') {
+        state.activeCase = 'single';
+      }
+      btn.classList.toggle('active', cid === state.activeCase);
+    });
+  }
+
+  function updateModelHint() {
+    var id = el.model.value.trim();
+    el.modelHint.className = 'hint';
+    if (!id) {
+      el.modelHint.textContent = '填写模型 ID，或从下拉建议里选一个；也可以直接输入服务商控制台里的其他模型。';
+      return;
+    }
+    if (isVision()) {
+      el.modelHint.className = 'hint ok';
+      el.modelHint.textContent = '视觉模型：题干/选项里的图片会随题一起发给模型，图片题、公式题都能答。请保持 OCS「图片题优化」开启。';
+    } else {
+      el.modelHint.className = 'hint warn';
+      el.modelHint.textContent = '纯文本模型：图片题会答不出，OCS 还会提示“暂不支持图片、公式”。';
+    }
+  }
+
+  function updateHints() {
+    var p = provider();
+    el.providerHint.textContent = p === PROVIDERS.custom
+      ? '填你自己的 OpenAI 兼容接口地址和模型 ID。'
+      : '接口地址与推荐参数已按 ' + p.label + ' 自动填好，可在“高级设置”里查看或调整。';
+    el.keyLabel.textContent = p.label.replace(/（.*$/, '') + ' API Key';
+    el.typeHint.innerHTML = '多数接口允许跨域，一般用 fetch 即可；若 OCS 报跨域/网络错误，再切换成 GM_xmlhttpRequest。脚本需放行 <code>' + escapeHtml(hostOf(el.url.value)) + '</code>，或使用官方“全域名通用版”。';
+    updateModelHint();
+
+    var extraRes = parseExtra();
+    el.extra.classList.toggle('invalid', !extraRes.ok);
+    if (!el.extra.value.trim()) {
+      el.extraHint.className = 'hint';
+      el.extraHint.innerHTML = '会合并进 <code>data</code>。例如 DeepSeek 关思考：<code>{"thinking":{"type":"disabled"}}</code>；千问关思考：<code>{"enable_thinking":false}</code>；Kimi 低推理：<code>{"reasoning_effort":"low"}</code>。';
+    } else if (extraRes.ok) {
+      el.extraHint.className = 'hint ok';
+      el.extraHint.textContent = 'JSON 有效，会合并进请求的 data 字段。';
+    } else {
+      el.extraHint.className = 'hint err';
+      el.extraHint.textContent = extraRes.error;
+    }
+
+    el.temp.disabled = !el.sendTemp.checked;
+    el.tempVal.textContent = el.sendTemp.checked ? el.temp.value : '省略';
+    if (isKimiFixedTemp(el.model.value.trim()) && el.sendTemp.checked) {
+      el.tempHint.className = 'hint warn';
+      el.tempHint.textContent = '注意：Kimi K3 系列固定 temperature=1.0，传入其他值可能报 400 错误，建议取消勾选“发送 temperature”。';
+    } else {
+      el.tempHint.className = 'hint';
+      el.tempHint.textContent = '越低答案越稳定，常规模型建议 0；Kimi K3 系列固定为 1.0，默认自动省略该字段。';
+    }
+  }
+
+  var toastTimer = null;
+  function toast(msg) {
+    el.toast.textContent = msg;
+    el.toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.toast.classList.remove('show'); }, 2400);
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function highlight(json) {
+    return escapeHtml(json).replace(/("(?:\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*")(\s*:)?/g, function (m, str, colon) {
+      var cls = colon ? 'k' : 's';
+      return '<span class="' + cls + '">' + str + '</span>' + (colon || '');
+    });
+  }
+
+  function buildConfig(withPlaceholder) {
+    var key = keyValue();
+    if (!key && withPlaceholder !== false) key = KEY_PLACEHOLDER;
+
+    var p = provider();
+    var extraRes = parseExtra();
+    var extra = extraRes.ok ? extraRes.value : {};
+
+    var data = Object.assign({}, extra, {
+      model: el.model.value.trim(),
+      messages: { handler: messagesSrc() },
+      max_tokens: Number(el.maxTokens.value) || 1024,
+      stream: false
+    });
+    if (el.sendTemp.checked) {
+      data.temperature = Number(el.temp.value);
+    }
+
+    return [{
+      url: (el.url.value.trim() || p.url),
+      name: (el.name.value.trim() || p.defaultName),
+      homepage: p.homepage || '',
+      method: 'post',
+      contentType: 'json',
+      type: currentType(),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + key
+      },
+      data: data,
+      handler: HANDLER_SRC
+    }];
+  }
+
+  function refresh() {
+    var cfg = buildConfig();
+    var json = JSON.stringify(cfg, null, 2);
+    el.preview.innerHTML = highlight(json);
+    el.sizeInfo.textContent = (new Blob([json]).size / 1024).toFixed(1) + ' KB';
+    el.modelPill.textContent = el.model.value.trim() || '未选择模型';
+    el.stepName.textContent = el.name.value.trim() || provider().defaultName;
+    updateCaseTabs();
+    updateHints();
+  }
+
+  function checkKeyHint() {
+    var p = provider();
+    var v = keyValue();
+    el.keyHint.className = 'hint';
+    if (!v) {
+      el.keyHint.innerHTML = p.keyUrl
+        ? '在 <a href="' + p.keyUrl + '" target="_blank" rel="noreferrer">' + p.keySite + '</a> 创建。Key 仅在当前页面内存中使用，不会持久化或上传到第三方服务器。'
+        : '填写你所用服务商控制台创建的 Key。Key 仅在当前页面内存中使用，不会持久化或上传到第三方服务器。';
+    } else if (p === PROVIDERS.deepseek && !/^sk-/.test(v)) {
+      el.keyHint.className = 'hint warn';
+      el.keyHint.textContent = 'DeepSeek 的 Key 通常以 sk- 开头，请确认没有复制错；若使用中转服务可忽略此提示。';
+    } else {
+      el.keyHint.className = 'hint ok';
+      el.keyHint.textContent = 'Key 已填写，可选择上方题型并点击“测试连接”。';
+    }
+  }
+
+  function saveSettings() {
+    snapshotCurrentProvider();
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        activeProvider: el.provider.value,
+        providers: state.providerData
+      }));
+    } catch (e) { /* 隐私模式下忽略 */ }
+  }
+
+  function loadSettings() {
+    var saved = null;
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) saved = JSON.parse(raw);
+    } catch (e) { saved = null; }
+
+    if (saved && saved.providers) {
+      state.providerData = saved.providers;
+      var pid = (saved.activeProvider && PROVIDERS[saved.activeProvider]) ? saved.activeProvider : 'deepseek';
+      el.provider.value = pid;
+      loadProviderIntoForm(pid);
+      return;
+    }
+
+    // 兼容迁移 v1 存储
+    try {
+      var oldRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (oldRaw) {
+        var s = JSON.parse(oldRaw);
+        var opid = (s && s.provider && PROVIDERS[s.provider]) ? s.provider : 'deepseek';
+        var migratedModel = s.model === 'deepseek-chat' ? 'deepseek-flash'
+          : s.model === 'deepseek-reasoner' ? 'deepseek-v4-pro'
+          : (s.model || PROVIDERS[opid].defaultModel);
+        state.providerData[opid] = {
+          name: s.name || PROVIDERS[opid].defaultName,
+          model: migratedModel,
+          vision: typeof s.vision === 'boolean' ? s.vision : undefined,
+          url: s.url || PROVIDERS[opid].url,
+          extra: s.extra || PROVIDERS[opid].defaultExtra,
+          maxTokens: PROVIDERS[opid].defaultMaxTokens,
+          sendTemp: !isKimiFixedTemp(migratedModel) && PROVIDERS[opid].defaultSendTemp,
+          temp: s.temp != null ? s.temp : '0',
+          type: s.type || 'fetch'
+        };
+        el.provider.value = opid;
+        loadProviderIntoForm(opid);
+        return;
+      }
+    } catch (e) { /* 忽略旧格式异常 */ }
+
+    el.provider.value = 'deepseek';
+    loadProviderIntoForm('deepseek');
+  }
+
+  function setTest(html, cls) {
+    el.testBox.className = 'test-box ' + (cls || '');
+    el.testBox.innerHTML = html;
+  }
+
+  function resetTestPlaceholder() {
+    var tc = TEST_CASES[state.activeCase] || TEST_CASES.single;
+    var visHtml = '';
+    if (tc.vision) {
+      visHtml = '<img class="vision-thumb" src="' + renderVisionImage() + '" alt="视觉测试题示例图" />';
+    }
+    setTest(
+      '<div class="test-icon">?</div><div class="test-body">' +
+        '<div class="test-title">待测题型：' + escapeHtml(tc.label) + '</div>' +
+        '<div class="test-desc">示例题：' + escapeHtml(tc.title) +
+        (tc.options ? '<br />选项：' + escapeHtml(tc.options.replace(/\n/g, ' / ')) : '') +
+        '<br />预期解析结果：<code>' + escapeHtml(tc.expected) + '</code>' + visHtml + '</div>' +
+      '</div>',
+      ''
+    );
+  }
+
+  function testLoading(tc) {
+    setTest(
+      '<div class="spin"></div><div class="test-body">' +
+        '<div class="test-title">正在测试「' + escapeHtml(tc.label) + '」· ' + escapeHtml(provider().label) + '…</div>' +
+        '<div class="test-desc">正在真实调用接口并执行 OCS handler 解析，通常需要 2–10 秒。</div>' +
+      '</div>',
+      'loading'
+    );
+  }
+
+  function testError(title, desc, ms) {
+    var time = ms ? ' · ' + (ms / 1000).toFixed(1) + 's' : '';
+    setTest(
+      '<div class="test-icon">!</div><div class="test-body">' +
+        '<div class="test-title">测试失败' + time + '</div>' +
+        '<div class="test-desc"><b>' + escapeHtml(title) + '</b>' + (desc ? '<br />' + escapeHtml(desc) : '') + '</div>' +
+      '</div>',
+      'err'
+    );
+  }
+
+  function answersMatch(actual, expected, caseType) {
+    var a = String(actual || '').trim();
+    var e = String(expected || '').trim();
+    if (a === e) return true;
+    if (caseType === 'multiple') {
+      var sortJoin = function (s) { return s.split('#').map(function (x) { return x.trim().toUpperCase(); }).filter(Boolean).sort().join('#'); };
+      return sortJoin(a) === sortJoin(e);
+    }
+    if (caseType === 'completion') {
+      return a.toUpperCase() === e.toUpperCase();
+    }
+    return false;
+  }
+
+  function testResultView(tc, answer, ms, content, usage) {
+    var matched = answersMatch(answer, tc.expected, tc.type);
+    var cls = matched ? 'ok' : 'warn';
+    var icon = matched ? '✓' : '!';
+    var headline = matched
+      ? '测试通过 · ' + tc.label + ' · ' + (ms / 1000).toFixed(1) + 's'
+      : '已解析结果，但与预期不符 · ' + tc.label + ' · ' + (ms / 1000).toFixed(1) + 's';
+    var desc = matched
+      ? '示例题：' + escapeHtml(tc.title) + '<br />解析答案与预期（' + escapeHtml(tc.expected) + '）一致，配置可直接用于 OCS。'
+      : '示例题：' + escapeHtml(tc.title) + '<br />预期答案：<code>' + escapeHtml(tc.expected) + '</code>，实际解析：<code>' + escapeHtml(answer) + '</code>。可能是模型回答偏差或需要调整模型/参数。';
+    if (usage) desc += '<br />' + escapeHtml(usage);
+    setTest(
+      '<div class="test-icon">' + icon + '</div><div class="test-body">' +
+        '<div class="test-title">' + headline + ' <span class="answer-chip">' + escapeHtml(answer) + '</span></div>' +
+        '<div class="test-desc">' + desc + '</div>' +
+        '<details><summary>查看原始返回</summary><pre>' + escapeHtml(content) + '</pre></details>' +
+      '</div>',
+      cls
+    );
+  }
+
+  function errorTitle(status) {
+    if (status === 401) return 'HTTP 401 · API Key 无效或已被删除';
+    if (status === 402) return 'HTTP 402 · 账户余额不足，请先充值';
+    if (status === 404) return 'HTTP 404 · 接口地址或模型路径不存在';
+    if (status === 429) return 'HTTP 429 · 请求太频繁，触发限流';
+    if (status === 400) return 'HTTP 400 · 请求参数被拒绝（请检查模型名、temperature 或附加参数）';
+    if (status >= 500) return 'HTTP ' + status + ' · 服务端暂时异常';
+    return 'HTTP ' + status;
+  }
+
+  function validateBeforeAction() {
+    var extraRes = parseExtra();
+    if (!extraRes.ok) {
+      toast('附加参数 JSON 格式有误，请先修正');
+      el.extra.focus();
+      return false;
+    }
+    return true;
+  }
+
+  function runTest() {
+    var key = keyValue();
+    if (!key) {
+      toast('请先填写 API Key');
+      el.key.focus();
+      return;
+    }
+    if (!validateBeforeAction()) return;
+
+    var tc = TEST_CASES[state.activeCase] || TEST_CASES.single;
+    if (tc.vision && !isVision()) {
+      toast('当前未勾选视觉支持，无法测试图片题');
+      return;
+    }
+
+    var cfg = buildConfig()[0];
+    if (!cfg.url) { testError('请先填写接口地址', '展开“高级设置”，填入服务商的 /chat/completions 地址。'); return; }
+    if (!cfg.data.model) { testError('请先填写模型 ID', '从下拉建议里选一个，或填服务商控制台里的模型名。'); return; }
+
+    var messages;
+    try {
+      var env = { title: tc.title, options: tc.options, type: tc.type };
+      if (tc.vision) {
+        env.suggestion_title = tc.title;
+        env.suggestion_options = tc.options;
+        env.images = [renderVisionImage()];
+      }
+      messages = new Function(messagesSrc())()(env);
+    } catch (e) {
+      testError('提示词模板异常', e.message);
+      return;
+    }
+
+    var body = Object.assign({}, cfg.data, { messages: messages });
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, 60000);
+    var t0 = performance.now();
+
+    el.testBtn.disabled = true;
+    el.testBtn.textContent = '测试中…';
+    testLoading(tc);
+
+    fetch(cfg.url, {
+      method: 'POST',
+      headers: cfg.headers,
+      body: JSON.stringify(body),
+      signal: controller.signal
+    }).then(function (resp) {
+      return resp.text().then(function (text) {
+        return { resp: resp, text: text };
+      });
+    }).then(function (r) {
+      var ms = Math.round(performance.now() - t0);
+      var json = null;
+      try { json = JSON.parse(r.text); } catch (e) { /* 非 JSON */ }
+
+      if (!r.resp.ok) {
+        var msg = (json && json.error && json.error.message) || r.text.slice(0, 300) || ('HTTP ' + r.resp.status);
+        testError(errorTitle(r.resp.status), msg, ms);
+        return;
+      }
+      if (!json) {
+        testError('接口未返回合法 JSON', r.text.slice(0, 260) || '响应为空', ms);
+        return;
+      }
+      if (json.error) {
+        testError('接口返回错误', json.error.message || JSON.stringify(json.error), ms);
+        return;
+      }
+
+      var parsed;
+      try {
+        var handler = new Function(HANDLER_SRC)();
+        parsed = handler(json);
+      } catch (e) {
+        testError('解析器执行失败', e.message, ms);
+        return;
+      }
+
+      var msgObj = json.choices && json.choices[0] && json.choices[0].message;
+      var content = (msgObj && msgObj.content) || '';
+      var reasoning = (msgObj && msgObj.reasoning_content) || '';
+
+      if (!parsed) {
+        testError('模型无法确定或未返回有效答案（handler 返回 undefined）', content || '接口返回内容无法解析为有效答案', ms);
+        return;
+      }
+      if (!parsed[1]) {
+        var extraDesc = parsed[0] || content || '接口返回了空内容';
+        if (!content && reasoning) {
+          extraDesc += '（检测到 reasoning_content 占用了输出，请在“高级设置”关闭思考或增大 max_tokens）';
+        }
+        testError('没能解析出答案', extraDesc, ms);
+        return;
+      }
+
+      var usage = '';
+      if (json.usage) {
+        usage = '本次消耗 tokens：' + (json.usage.total_tokens || 0);
+      }
+      testResultView(tc, parsed[1], ms, content, usage);
+    }).catch(function (err) {
+      var ms = Math.round(performance.now() - t0);
+      var msg = (err && err.message) || String(err);
+      if (err && err.name === 'AbortError') {
+        testError('请求超时（60 秒）', '网络较慢或模型思考耗时过长，建议关闭思考模式后重试。', ms);
+      } else if (/Failed to fetch|Load failed|NetworkError/i.test(msg)) {
+        testError(
+          '浏览器网络请求被拦截或连接失败（常见为 CORS 跨域限制）',
+          '部分中转/API 不允许网页直接跨域 fetch，但这不代表 OCS 不能用：建议在“高级设置”将请求方式切为 GM_xmlhttpRequest，并在油猴脚本中放行域名 ' + hostOf(cfg.url) + '。原始错误：' + msg,
+          ms
+        );
+      } else {
+        testError('网络请求失败', msg, ms);
+      }
+    }).finally(function () {
+      clearTimeout(timer);
+      el.testBtn.disabled = false;
+      el.testBtn.textContent = '测试连接';
+    });
+  }
+
+  function copyConfig() {
+    if (!keyValue()) {
+      toast('请先填写 API Key');
+      el.key.focus();
+      return;
+    }
+    if (!validateBeforeAction()) return;
+    var text = JSON.stringify(buildConfig(), null, 2);
+    function done() { toast('已复制，去 OCS 的题库配置里粘贴即可'); }
+
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done).catch(fallback);
+    } else {
+      fallback();
+    }
+
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); done(); }
+      catch (e) { toast('复制失败，请手动全选 JSON 复制'); }
+      document.body.removeChild(ta);
+    }
+  }
+
+  function downloadConfig() {
+    if (!keyValue()) {
+      toast('请先填写 API Key');
+      el.key.focus();
+      return;
+    }
+    if (!validateBeforeAction()) return;
+    var text = JSON.stringify(buildConfig(), null, 2);
+    var blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+    var a = document.createElement('a');
+    var slug = (el.provider.value || 'ai').replace(/[^a-z0-9_-]/gi, '');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'ocs-' + slug + '-config.json';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () {
+      URL.revokeObjectURL(a.href);
+      a.remove();
+    }, 1000);
+  }
+
+  /* ---------- 事件绑定 ---------- */
+  el.key.addEventListener('input', function () { checkKeyHint(); refresh(); });
+  el.name.addEventListener('input', function () { refresh(); });
+  el.url.addEventListener('input', function () { refresh(); });
+  el.extra.addEventListener('input', function () { refresh(); });
+  el.name.addEventListener('change', saveSettings);
+  el.url.addEventListener('change', saveSettings);
+  el.extra.addEventListener('change', saveSettings);
+  el.maxTokens.addEventListener('change', function () { refresh(); saveSettings(); });
+
+  el.provider.addEventListener('change', function () {
+    snapshotCurrentProvider();
+    loadProviderIntoForm(el.provider.value);
+    checkKeyHint();
+    refresh();
+    resetTestPlaceholder();
+    saveSettings();
+  });
+
+  el.model.addEventListener('input', function () {
+    var id = el.model.value.trim();
+    var m = presetModel(id);
+    if (m) el.vision.checked = m.vision;
+    if (isKimiFixedTemp(id)) {
+      el.sendTemp.checked = false;
+    } else if (m && typeof m.omitTemp === 'boolean') {
+      el.sendTemp.checked = !m.omitTemp;
+    }
+    refresh();
+  });
+  el.model.addEventListener('change', saveSettings);
+
+  el.vision.addEventListener('change', function () {
+    refresh();
+    resetTestPlaceholder();
+    saveSettings();
+  });
+  el.sendTemp.addEventListener('change', function () { refresh(); saveSettings(); });
+  el.temp.addEventListener('input', refresh);
+  el.temp.addEventListener('change', saveSettings);
+
+  document.querySelectorAll('input[name="reqType"]').forEach(function (r) {
+    r.addEventListener('change', function () { refresh(); saveSettings(); });
+  });
+
+  el.caseTabs.addEventListener('click', function (e) {
+    var btn = e.target.closest('.case-tab');
+    if (!btn || btn.disabled) return;
+    state.activeCase = btn.getAttribute('data-case');
+    updateCaseTabs();
+    resetTestPlaceholder();
+  });
+
+  el.toggle.addEventListener('click', function () {
+    var show = el.key.type === 'password';
+    el.key.type = show ? 'text' : 'password';
+    el.toggle.textContent = show ? '隐藏' : '显示';
+  });
+  el.testBtn.addEventListener('click', runTest);
+  el.copyBtn.addEventListener('click', copyConfig);
+  el.dlBtn.addEventListener('click', downloadConfig);
+
+  /* ---------- 初始化 ---------- */
+  el.provider.innerHTML = Object.keys(PROVIDERS).map(function (k) {
+    return '<option value="' + k + '">' + PROVIDERS[k].label + '</option>';
+  }).join('');
+  loadSettings();
+  checkKeyHint();
+  refresh();
+  resetTestPlaceholder();
+})();
+</script>
+</body>
+</html>
