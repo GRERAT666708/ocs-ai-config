@@ -27,7 +27,7 @@
 
 ### 方式二：本地离线使用
 
-直接下载 [`index.html`](./index.html) 并用浏览器双击打开，或启动任意静态服务：
+直接前往 [Releases 页面](https://github.com/GRERAT666708/ocs-ai-config/releases) 下载 [`ocs-ai-config.html`](https://github.com/GRERAT666708/ocs-ai-config/releases/latest/download/ocs-ai-config.html)（或下载仓库的 [`index.html`](./index.html)），用浏览器双击打开即可使用；也可以启动任意静态服务：
 
 ```bash
 python3 -m http.server 8080
